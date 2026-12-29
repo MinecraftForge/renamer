@@ -156,6 +156,7 @@ public class RenamingTransformer implements Transformer {
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
         try (OutputStreamWriter out = new OutputStreamWriter(bos, StandardCharsets.UTF_8);
              BufferedReader in = new BufferedReader(new InputStreamReader(new ByteArrayInputStream(entry.getData()), StandardCharsets.UTF_8))) {
+            boolean usedWildcard = false;
             for (String line; (line = in.readLine()) != null; ) {
                 int comment = line.indexOf('#');
                 List<String> pts = Util.tokenize(comment == -1 ? line : line.substring(0, comment));
@@ -185,14 +186,20 @@ public class RenamingTransformer implements Transformer {
                         out.write(this.remapper.map(cls).replace('/', '.'));
                         out.write(' ');
                     }
-                    int paren = name.indexOf('(');
-                    if (paren == -1) { // Field
-                        out.write(this.remapper.mapFieldName(cls, name, null));
+                    // Field and Method Wildcards
+                    if ("*".equals(name) || "*()".equals(name)) {
+                        usedWildcard = true;
+                        out.write(name);
                     } else {
-                        String desc = name.substring(paren);
-                        name = name.substring(0, paren);
-                        out.write(this.remapper.mapMethodName(cls, name, desc));
-                        out.write(this.remapper.mapMethodDesc(desc));
+                        int paren = name.indexOf('(');
+                        if (paren == -1) { // Field
+                            out.write(this.remapper.mapFieldName(cls, name, null));
+                        } else {
+                            String desc = name.substring(paren);
+                            name = name.substring(0, paren);
+                            out.write(this.remapper.mapMethodName(cls, name, desc));
+                            out.write(this.remapper.mapMethodDesc(desc));
+                        }
                     }
                     if (comment != -1) {
                         out.write(' ');
@@ -204,6 +211,9 @@ public class RenamingTransformer implements Transformer {
                 out.write('\n');
             }
             out.flush();
+            if (usedWildcard) {
+                logger.accept("Wildcards used in access transformer " + entry.getName() + ". Their usage is discouraged.");
+            }
             return ResourceEntry.create(entry.getName(), entry.getTime(), bos.toByteArray());
         } catch (IOException e) {
             // In theory this should never be possible. As we're just working in memory
